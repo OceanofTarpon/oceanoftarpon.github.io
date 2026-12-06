@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Postauto-Modell – Energie im Stromkreis</title>
+<style>
+  :root{
+    --ink:#1f2d3d; --muted:#5d6d7e; --accent:#f5a623; --accent-d:#d98b06;
+    --bg:#f6f3ec; --series:#e0525c; --par:#2f7fe0; --soft:#eef1f5;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    font-family:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;
+    color:var(--ink); background:var(--bg);
+    display:flex; flex-direction:column; overflow:hidden;
+    -webkit-user-select:none; user-select:none;
+  }
+  header{
+    display:flex; flex-wrap:wrap; align-items:center; gap:12px 22px;
+    padding:12px 20px; background:#fff; box-shadow:0 2px 12px rgba(31,45,61,.08); z-index:5;
+  }
+  .brand{display:flex; align-items:center; gap:12px; margin-right:6px}
+  .brand-icon{
+    width:46px; height:46px; border-radius:13px; display:grid; place-items:center;
+    background:linear-gradient(135deg,#ffd45c,#f5a623); box-shadow:0 4px 10px rgba(245,166,35,.35);
+  }
+  .brand h1{font-size:20px; line-height:1.15; font-weight:700}
+  .brand p{font-size:13.5px; color:var(--muted)}
+  .group{display:flex; align-items:center; gap:10px}
+  .group .lbl{font-size:13px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.05em}
+  .seg{display:flex; background:var(--soft); border-radius:13px; padding:4px; gap:4px}
+  .seg button{
+    border:0; background:transparent; font:inherit; font-size:16px; font-weight:600; color:var(--muted);
+    padding:9px 16px; border-radius:10px; cursor:pointer; min-width:48px; transition:background .15s,color .15s,box-shadow .15s;
+  }
+  .seg button.on{background:#fff; color:var(--ink); box-shadow:0 2px 7px rgba(31,45,61,.16)}
+  .seg button.on[data-mode="series"]{color:var(--series)}
+  .seg button.on[data-mode="par"]{color:var(--par)}
+  .btn{
+    border:0; font:inherit; font-size:16px; font-weight:600; padding:10px 16px; border-radius:12px; cursor:pointer;
+    background:var(--soft); color:var(--ink); display:flex; align-items:center; gap:8px; transition:background .15s;
+  }
+  .btn:hover{background:#e3e8ef}
+  .btn.primary{background:var(--accent); color:#fff}
+  .btn.primary:hover{background:var(--accent-d)}
+  .btn.on{background:var(--ink); color:#fff}
+  .btn svg{flex:none}
+  .tools{display:flex; gap:8px; margin-left:auto; flex-wrap:wrap}
+  input[type=range]{width:130px; accent-color:var(--accent); height:30px; cursor:pointer}
+  #tempoVal{font-weight:700; min-width:44px; font-size:15px}
+
+  #wrap{flex:1; position:relative; min-height:0}
+  canvas{position:absolute; inset:0; width:100%; height:100%; display:block}
+
+  #panel{
+    position:absolute; top:14px; right:14px; width:292px; max-height:calc(100% - 28px); overflow:auto;
+    background:rgba(255,255,255,.95); border-radius:20px; padding:16px 18px 14px;
+    box-shadow:0 10px 30px rgba(31,45,61,.18);
+  }
+  #panel.hidden{display:none}
+  #panel h2{font-size:17px; margin-bottom:2px}
+  #panel .sub{font-size:12.5px; color:var(--muted); margin-bottom:10px}
+  .metric{padding:9px 0; border-top:1px solid #edf0f4}
+  .metric .row{display:flex; justify-content:space-between; align-items:baseline; gap:10px}
+  .metric .ml{font-size:14px; font-weight:600; line-height:1.25}
+  .metric .mv{font-size:22px; font-weight:800; white-space:nowrap}
+  .metric .mh{font-size:12.5px; color:var(--muted); margin-top:2px}
+  .metric .mh b{color:var(--ink)}
+  .bar{height:9px; background:#edf0f4; border-radius:5px; margin-top:6px; overflow:hidden}
+  .bar i{display:block; height:100%; border-radius:5px; background:linear-gradient(90deg,#ffc94d,#f5a623); transition:width .5s}
+  .bar.blue i{background:linear-gradient(90deg,#7fb5f5,#2f7fe0)}
+  .counts{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px}
+  .counts div{background:var(--soft); border-radius:10px; padding:6px 8px; font-size:13px}
+  .counts div b{display:block; font-size:19px}
+  .counts .wide{grid-column:1 / -1}
+
+  footer{
+    display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; padding:8px 16px;
+    background:#fff; box-shadow:0 -2px 10px rgba(31,45,61,.06); z-index:5; font-size:14px;
+  }
+  .chip{display:flex; align-items:center; gap:7px; background:var(--soft); border-radius:999px; padding:4px 12px 4px 6px}
+  .chip svg{flex:none}
+  .chip b{font-weight:700}
+  .ki{margin-left:auto; font-size:12px; color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon">
+      <svg width="28" height="28" viewBox="0 0 28 28"><rect x="3" y="9" width="17" height="11" rx="2.5" fill="#fff"/><path d="M20 12h3.5l2.5 3.5V20h-6z" fill="#fff"/><circle cx="8" cy="21" r="2.6" fill="#1f2d3d"/><circle cx="21" cy="21" r="2.6" fill="#1f2d3d"/><rect x="6" y="11.5" width="5" height="5" rx="1" fill="#c98a4b"/><rect x="12.5" y="11.5" width="5" height="5" rx="1" fill="#c98a4b"/></svg>
+    </div>
+    <div>
+      <h1>Postauto-Modell</h1>
+      <p>Energietransport im Stromkreis</p>
+    </div>
+  </div>
+
+  <div class="group">
+    <span class="lbl">Schaltung</span>
+    <div class="seg" id="segMode">
+      <button data-mode="series" class="on">Reihe</button>
+      <button data-mode="par">Parallel</button>
+    </div>
+  </div>
+
+  <div class="group">
+    <span class="lbl">Häuser</span>
+    <div class="seg" id="segN">
+      <button data-n="1">1</button>
+      <button data-n="2" class="on">2</button>
+      <button data-n="3">3</button>
+    </div>
+  </div>
+
+  <div class="group">
+    <span class="lbl">Tempo</span>
+    <input type="range" id="tempo" min="0.3" max="2.5" step="0.1" value="1">
+    <span id="tempoVal">1,0×</span>
+  </div>
+
+  <div class="tools">
+    <button class="btn primary" id="btnPause" title="Leertaste">
+      <svg id="icoPause" width="18" height="18" viewBox="0 0 18 18"><rect x="3" y="2" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="11" y="2" width="4" height="14" rx="1.2" fill="currentColor"/></svg>
+      <span id="txtPause">Pause</span>
+    </button>
+    <button class="btn" id="btnFollow" title="Ein Auto hervorheben">
+      <svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="2.6" fill="currentColor"/></svg>
+      Auto verfolgen
+    </button>
+    <button class="btn" id="btnReset" title="Neu starten">
+      <svg width="18" height="18" viewBox="0 0 18 18"><path d="M14.5 9A5.5 5.5 0 1 1 9 3.5c1.7 0 3.2.8 4.2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M14 1.8v4.2H9.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Neustart
+    </button>
+    <button class="btn on" id="btnPanel" title="Messwerte ein-/ausblenden">
+      <svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="9" width="3.5" height="7" rx="1" fill="currentColor"/><rect x="7.25" y="5" width="3.5" height="11" rx="1" fill="currentColor"/><rect x="12.5" y="2" width="3.5" height="14" rx="1" fill="currentColor"/></svg>
+      Messwerte
+    </button>
+  </div>
+</header>
+
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <aside id="panel">
+    <h2>Was zeigt das Modell?</h2>
+    <div class="sub">Vergleichswert: <b>1 Haus allein</b></div>
+
+    <div class="metric">
+      <div class="row"><span class="ml">Pakete pro Auto ab Post</span><span class="mv" id="mU0"></span></div>
+      <div class="bar"><i id="bU0"></i></div>
+      <div class="mh">≙ <b>Spannung der Quelle</b> <span id="hU0"></span></div>
+    </div>
+
+    <div class="metric">
+      <div class="row"><span class="ml">Autos pro Sekunde<br><span style="font-weight:400">auf der Hauptstraße</span></span><span class="mv" id="mI"></span></div>
+      <div class="bar blue"><i id="bI"></i></div>
+      <div class="mh">≙ <b>Stromstärke</b></div>
+    </div>
+
+    <div class="metric" id="rowBranch">
+      <div class="row"><span class="ml">Autos pro Sekunde<br><span style="font-weight:400">in jedem Zweig</span></span><span class="mv" id="mIb"></span></div>
+      <div class="mh">≙ <b>Teilstromstärke</b> im Zweig</div>
+    </div>
+
+    <div class="metric">
+      <div class="row"><span class="ml">Pakete, die jedes Haus<br>pro Auto bekommt</span><span class="mv" id="mU"></span></div>
+      <div class="mh">≙ <b>Spannung am Verbraucher</b></div>
+    </div>
+
+    <div class="metric">
+      <div class="row"><span class="ml">Energie pro Sekunde<br>für jedes Haus</span><span class="mv" id="mP"></span></div>
+      <div class="bar"><i id="bP"></i></div>
+      <div class="mh">≙ <b>Leistung</b> – Helligkeit der Lampe</div>
+    </div>
+
+    <div class="metric">
+      <div class="row"><span class="ml">Energieabgabe der Post<br>pro Sekunde</span><span class="mv" id="mS"></span></div>
+      <div class="bar"><i id="bS"></i></div>
+      <div class="mh">≙ <b>Leistung der Quelle</b></div>
+    </div>
+
+    <div class="metric">
+      <div class="ml">Zählstellen (Autos seit Start)</div>
+      <div class="counts" id="counts"></div>
+      <div class="mh" id="countHint" style="margin-top:6px"></div>
+    </div>
+  </aside>
+</div>
+
+<footer>
+  <span class="chip"><svg width="26" height="22" viewBox="0 0 26 22"><rect x="2" y="6" width="22" height="14" rx="2" fill="#ffd873" stroke="#d9a63a"/><rect x="0" y="2" width="26" height="6" rx="2.5" fill="#f5a623"/><rect x="9" y="12" width="8" height="8" fill="#8f99aa"/></svg><b>Post</b> = Quelle (Batterie)</span>
+  <span class="chip"><svg width="30" height="18" viewBox="0 0 30 18"><rect x="1" y="2" width="28" height="14" rx="4" fill="#ffcf3d" stroke="#c98d00"/><rect x="20" y="3.5" width="7.5" height="11" rx="3" fill="#ffb300"/><rect x="4" y="5" width="6" height="8" rx="1" fill="#c98a4b"/><rect x="11.5" y="5" width="6" height="8" rx="1" fill="#c98a4b"/></svg><b>Postauto</b> = Ladungsträger</span>
+  <span class="chip"><svg width="20" height="20" viewBox="0 0 20 20"><rect x="2" y="2" width="16" height="16" rx="2.5" fill="#c98a4b"/><path d="M10 2v16M2 10h16" stroke="#f2d29b" stroke-width="2.4"/></svg><b>Paket</b> = Energieportion</span>
+  <span class="chip"><svg width="22" height="22" viewBox="0 0 22 22"><rect x="3" y="9" width="16" height="12" rx="1.5" fill="#ef6f6c"/><path d="M1 10L11 2l10 8z" fill="#b8423f"/><rect x="6" y="12" width="4" height="4" fill="#ffe27a"/><rect x="12" y="12" width="4" height="4" fill="#ffe27a"/></svg><b>Haus</b> = Verbraucher (Lampe)</span>
+  <span class="chip"><svg width="30" height="16" viewBox="0 0 30 16"><rect x="0" y="2" width="30" height="12" rx="6" fill="#5d6573"/><path d="M4 8h22" stroke="#fff" stroke-width="1.6" stroke-dasharray="4 3"/></svg><b>Straße</b> = Leitung</span>
+  <span class="ki">Erstellt mit KI-Unterstützung</span>
+</footer>
+
+<script>
+"use strict";
+
+// ================= Modellparameter =================
+const MAXPKG = 3;       // Ladeplätze pro Auto
+const NBASE = 9;        // Autos auf der Ringstraße bei 1 Haus (Abstand = Ringlänge / NBASE)
+// Pakete pro Auto ab Post (≙ Quellspannung): Reihe = Anzahl Häuser, Parallel = 1
+const loadAmount = () => G.par ? 1 : G.n;
+const FONT = "'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
+const INK = "#1f2d3d", MUTED = "#5d6d7e";
+
+const state = { mode: "series", n: 2, tempo: 1, paused: false, follow: false, panel: true };
+
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const bg = document.createElement("canvas"), bctx = bg.getContext("2d");
+const panelEl = document.getElementById("panel");
+
+let W = 0, H = 0, K = 1, dpr = 1;
+let G = {};                 // Geometrie
+let cars = [], fx = [], houses = [];
+let counters = { A: 0, B: 0, br: [0, 0, 0] };
+let rr = 0, simT = 0, lastExit = -99;
+
+// ================= Hilfsfunktionen =================
+function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+function hex(h){ const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function mix(a, b, t){ const A = hex(a), B = hex(b); t = clamp(t, 0, 1); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(",")})`; }
+function ease(t){ return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+
+function rrPath(c, x, y, w, h, r){
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  c.beginPath(); c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+function ellipse(c, x, y, rx, ry, col){ c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill(); }
+function circle(c, x, y, r, col){ c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+
+function pill(c, text, x, y, o = {}){
+  const fs = (o.fs || 13) * K;
+  c.font = `${o.w || 700} ${fs}px ${FONT}`;
+  const tw = c.measureText(text).width, ph = fs * 1.8, pw = tw + fs * 1.4;
+  let px = x - pw / 2; if(o.align === "left") px = x; if(o.align === "right") px = x - pw;
+  const py = y - ph / 2;
+  c.save();
+  c.shadowColor = "rgba(31,45,61,.18)"; c.shadowBlur = 7 * K; c.shadowOffsetY = 2 * K;
+  c.fillStyle = o.bg || "#fff"; rrPath(c, px, py, pw, ph, ph / 2); c.fill();
+  c.restore();
+  c.fillStyle = o.fg || INK; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText(text, px + pw / 2, py + ph / 2 + .5);
+  return { x: px, y: py, w: pw, h: ph };
+}
+
+// ---------- Pfade (Straßen) ----------
+function buildPath(pts, closed){
+  const cum = [0];
+  for(let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  return { pts, cum, L: cum[cum.length - 1], closed: !!closed };
+}
+function roundedPoly(v, r, closed){
+  const out = [], n = v.length;
+  const towards = (p, q, d) => { const L = Math.hypot(q.x - p.x, q.y - p.y); return { x: p.x + (q.x - p.x) * d / L, y: p.y + (q.y - p.y) * d / L }; };
+  const rad = i => { const p = v[i], a = v[(i - 1 + n) % n], b = v[(i + 1) % n]; return Math.min(r, Math.hypot(p.x - a.x, p.y - a.y) / 2.01, Math.hypot(p.x - b.x, p.y - b.y) / 2.01); };
+  const corner = (p, a, b) => { for(let k = 0; k <= 16; k++){ const t = k / 16, m = 1 - t; out.push({ x: m * m * a.x + 2 * m * t * p.x + t * t * b.x, y: m * m * a.y + 2 * m * t * p.y + t * t * b.y }); } };
+  if(closed){
+    out.push(towards(v[0], v[1], rad(0)));
+    for(let i = 1; i <= n; i++){ const j = i % n, p = v[j], ri = rad(j); corner(p, towards(p, v[(j - 1 + n) % n], ri), towards(p, v[(j + 1) % n], ri)); }
+  } else {
+    out.push({ ...v[0] });
+    for(let i = 1; i < n - 1; i++){ const p = v[i], ri = rad(i); corner(p, towards(p, v[i - 1], ri), towards(p, v[i + 1], ri)); }
+    out.push({ ...v[n - 1] });
+  }
+  return buildPath(out, closed);
+}
+function posAt(P, s){
+  const L = P.L;
+  s = P.closed ? ((s % L) + L) % L : clamp(s, 0, L);
+  let lo = 0, hi = P.cum.length - 1;
+  while(hi - lo > 1){ const m = (lo + hi) >> 1; if(P.cum[m] <= s) lo = m; else hi = m; }
+  const a = P.pts[lo], b = P.pts[hi], sl = P.cum[hi] - P.cum[lo], t = sl > 0 ? (s - P.cum[lo]) / sl : 0;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, a: Math.atan2(b.y - a.y, b.x - a.x) };
+}
+function nearest(P, q){
+  let best = 1e18, bs = 0;
+  for(let i = 1; i < P.pts.length; i++){
+    const a = P.pts[i - 1], b = P.pts[i], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    let t = l2 ? ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2 : 0; t = clamp(t, 0, 1);
+    const x = a.x + dx * t, y = a.y + dy * t, d = (x - q.x) ** 2 + (y - q.y) ** 2;
+    if(d < best){ best = d; bs = P.cum[i - 1] + t * Math.sqrt(l2); }
+  }
+  return { s: bs, d: Math.sqrt(best) };
+}
+function subPts(P, s0, s1){
+  const L = P.L, len = (s1 - s0 + L) % L, n = Math.max(2, Math.ceil(len / (4 * K))), out = [];
+  for(let i = 0; i <= n; i++) out.push(posAt(P, s0 + len * i / n));
+  return out;
+}
+
+// ================= Geometrie aufbauen =================
+function rebuild(){
+  const wrap = document.getElementById("wrap");
+  dpr = window.devicePixelRatio || 1;
+  W = wrap.clientWidth; H = wrap.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  bg.width = cv.width; bg.height = cv.height;
+
+  const panelW = state.panel ? panelEl.offsetWidth + 26 : 0;
+  const Wa = W - panelW;
+  const par = state.mode === "par", n = state.n;
+  K = clamp(Math.min(Wa / 1150, H / 640), 0.55, 1.5);
+
+  const g = G = { par, n, Wa, roadW: 30 * K };
+  const gapB = 132 * K;
+  const rightSpace = par ? gapB * (n - 1) + 185 * K : 205 * K;
+  g.TL = 205 * K; g.TT = 62 * K; g.TB = H - 58 * K;
+  g.TR = Math.max(g.TL + 320 * K, Wa - rightSpace);
+  g.r = 58 * K;
+  const { TL, TT, TR, TB, r } = g;
+
+  g.main = roundedPoly([{ x: TL, y: TT }, { x: TR, y: TT }, { x: TR, y: TB }, { x: TL, y: TB }], r, true);
+  g.post = { x: TL, y: (TT + TB) / 2 };
+  g.postS = nearest(g.main, g.post).s;
+  g.gateAx = TR - r - 56 * K;
+  g.gateA = nearest(g.main, { x: g.gateAx, y: TT }).s;
+  g.gateB = nearest(g.main, { x: g.gateAx, y: TB }).s;
+
+  const pal = [
+    { c: "#ef6f6c", r: "#b8423f", n: "Haus 1" },
+    { c: "#58a6e6", r: "#2f6fa8", n: "Haus 2" },
+    { c: "#62bb6a", r: "#3d8a41", n: "Haus 3" }
+  ];
+  houses = []; g.stations = []; g.branches = [];
+  const mkHouse = (ax, ay, p, label, power) => {
+    const w = 54 * K, hh = 42 * K, x = ax + g.roadW / 2 + 13 * K, y = ay - hh / 2;
+    return { ax, ay, x, y, w, hh, pal: p, label, power, level: 0, lit: false, flash: 0,
+             door: { x: x + w / 2, y: y + hh - 6 * K } };
+  };
+
+  if(!par){
+    const y0 = TT + r, y1 = TB - r;
+    for(let i = 0; i < n; i++){
+      const y = y0 + (y1 - y0) * (i + 1) / (n + 1);
+      g.stations.push(nearest(g.main, { x: TR, y }).s);
+      houses.push(mkHouse(TR, y, pal[i], "right", 1));
+    }
+  } else {
+    g.splitY = TT + r + 34 * K; g.joinY = TB - r - 34 * K;
+    g.splitS = nearest(g.main, { x: TR, y: g.splitY }).s;
+    g.joinS = nearest(g.main, { x: TR, y: g.joinY }).s;
+    const midY = (g.splitY + g.joinY) / 2;
+    const Dmax = (g.joinY - g.splitY) / 2 - 80 * K;
+    for(let i = 0; i < n; i++){
+      const x = TR + i * gapB;
+      // Zweige fächern im Winkel auf (senkrecht … waagerecht), damit sich die Autos am Knoten schnell trennen
+      const theta = n > 1 ? (Math.PI / 2) * (1 - i / (n - 1)) : 0;
+      const D = clamp(i * gapB * Math.tan(Math.min(theta, 1.2)), 0, Dmax);
+      const P = i === 0
+        ? buildPath([{ x: TR, y: g.splitY }, { x: TR, y: g.joinY }], false)
+        : roundedPoly([{ x: TR, y: g.splitY }, { x, y: g.splitY + D }, { x, y: g.joinY - D }, { x: TR, y: g.joinY }], 40 * K, false);
+      g.branches.push(P);
+      houses.push(mkHouse(x, midY - 18 * K, pal[i], "below", 1));
+    }
+  }
+  renderBG();
+  initCars();
+  updatePanel();
+}
+
+// ================= Autos initialisieren =================
+function newCar(id){ return { id, s: 0, b: -1, u: 0, pkg: 0, vis: 0, done: [], bdone: false }; }
+
+function initCars(){
+  cars = []; fx = []; rr = 0; simT = 0; lastExit = -99;
+  counters = { A: 0, B: 0, br: [0, 0, 0] };
+  houses.forEach(h => { h.level = 0; h.lit = false; h.flash = 0; });
+  const g = G, L = g.main.L;
+  g.spacing = L / NBASE;                                   // Abstand der Autos in jedem Zweig / bei 1 Haus
+  let id = 0;
+  if(!g.par){
+    for(let k = 0; k < NBASE; k++){
+      const c = newCar(id++); c.s = (k + .5) * g.spacing;
+      const dist = (c.s - g.postS + L) % L;
+      let pkg = g.n;
+      c.done = g.stations.map(st => { const passed = (st - g.postS + L) % L < dist; if(passed) pkg -= 1; return passed; });
+      c.pkg = c.vis = pkg; cars.push(c);
+    }
+  } else {
+    // Gleiche Geschwindigkeit überall: Auf der Hauptstraße fahren n-mal so viele Autos (dichter) wie in jedem Zweig
+    const mainLen = (g.splitS - g.joinS + L) % L;
+    const splitDist = (g.splitS - g.postS + L) % L;
+    const nMain = Math.max(1, Math.round(mainLen * g.n / g.spacing));
+    for(let k = 0; k < nMain; k++){
+      const c = newCar(id++); c.s = (g.joinS + (k + .5) * mainLen / nMain) % L;
+      c.pkg = c.vis = ((c.s - g.postS + L) % L) <= splitDist ? 1 : 0; cars.push(c);
+    }
+    g.branches.forEach((P, bi) => {
+      const nb = Math.max(1, Math.round(P.L / g.spacing));
+      for(let k = 0; k < nb; k++){
+        const c = newCar(id++); c.b = bi; c.u = (k + (bi + 1) / (g.n + 1)) / nb;
+        c.bdone = c.u >= .5; c.pkg = c.vis = c.bdone ? 0 : 1; cars.push(c);
+      }
+    });
+  }
+}
+
+function carPos(c){
+  return c.b < 0 ? posAt(G.main, c.s) : posAt(G.branches[c.b], c.u * G.branches[c.b].L);
+}
+
+// ================= Simulation =================
+function load(c){
+  const amt = loadAmount();
+  c.pkg = amt;
+  c.done = G.stations.map(() => false); c.bdone = false;
+  for(let k = 0; k < amt; k++) fx.push({ type: "load", car: c, from: G.postDoor, t: -k * .05, dur: .5 });
+}
+function deliver(c, hi, amount){
+  amount = Math.min(amount, c.pkg);
+  if(amount <= 0) return;
+  c.pkg -= amount; c.vis = Math.max(0, c.vis - amount);
+  const p = carPos(c), h = houses[hi];
+  for(let k = 0; k < amount; k++) fx.push({ type: "del", from: { x: p.x, y: p.y }, house: h, t: -k * .06, dur: .5 });
+  fx.push({ type: "pop", house: h, text: "+" + amount, t: -.25, dur: 1.3 });
+}
+
+function update(dt){
+  const g = G, L = g.main.L;
+  simT += dt;
+  const v0 = 120 * K * state.tempo;                       // überall gleiche Geschwindigkeit
+  const d = v0 * dt;
+  const hit = (old, p) => { const rel = (p - old + L) % L; return rel > 0 && rel <= d; };
+  const minGap = 72 * K / v0;                              // Einfädeln am Knoten
+  // In jedem Zweig: Mindestabstand zum vorausfahrenden Auto (kein Auffahren beim Warten am Knoten)
+  const ahead = new Map();
+  if(g.par){
+    for(let bi = 0; bi < g.n; bi++){
+      const list = cars.filter(c => c.b === bi).sort((a, b) => b.u - a.u);
+      for(let i = 1; i < list.length; i++) ahead.set(list[i], list[i - 1]);
+    }
+  }
+
+  for(const c of cars){
+    if(c.b < 0){
+      const old = c.s; c.s = (c.s + d) % L;
+      if(hit(old, g.postS)) load(c);
+      if(hit(old, g.gateA)) counters.A++;
+      if(hit(old, g.gateB)) counters.B++;
+      if(!g.par){
+        g.stations.forEach((st, i) => { if(!c.done[i] && hit(old, st)){ c.done[i] = true; deliver(c, i, 1); } });
+      } else if(hit(old, g.splitS)){
+        c.b = rr % g.n; rr++; c.u = 0; c.bdone = false; counters.br[c.b]++;
+      }
+    } else {
+      const P = g.branches[c.b];
+      let umax = 1;
+      const a = ahead.get(c);
+      if(a && a.b === c.b) umax = Math.min(1, a.u - 70 * K / P.L);
+      c.u = Math.max(c.u, Math.min(umax, c.u + v0 * dt / P.L));
+      if(!c.bdone && c.u >= .5){ c.bdone = true; deliver(c, c.b, c.pkg); }
+      if(c.u >= 1 && simT - lastExit >= minGap){ c.b = -1; c.s = g.joinS; c.u = 0; lastExit = simT; }
+    }
+  }
+
+  for(const h of houses){
+    h.flash = Math.max(0, h.flash - dt * 2.2);
+    const target = h.lit ? h.power : 0;
+    h.level += (target - h.level) * Math.min(1, dt * 2.5);
+  }
+
+  for(const e of fx){
+    e.t += dt;
+    if(e.t >= e.dur && !e.fin){
+      e.fin = true;
+      if(e.type === "load") e.car.vis = Math.min(e.car.vis + 1, e.car.pkg);
+      if(e.type === "del"){ e.house.flash = 1; e.house.lit = true; }
+    }
+  }
+  fx = fx.filter(e => !e.fin);
+}
+
+// ================= Statischer Hintergrund =================
+function renderBG(){
+  const c = bctx, g = G, k = K;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const gr = c.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, "#d2ecb9"); gr.addColorStop(1, "#a8d58e");
+  c.fillStyle = gr; c.fillRect(0, 0, W, H);
+
+  const rnd = mulberry32(11);
+  // Grashalme
+  c.lineWidth = 1.2;
+  for(let i = 0; i < W * H / 1500; i++){
+    const x = rnd() * W, y = rnd() * H;
+    c.strokeStyle = rnd() < .55 ? "rgba(70,130,55,.16)" : "rgba(255,255,255,.2)";
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + (rnd() - .5) * 3, y - 3 - rnd() * 4); c.stroke();
+  }
+  // Innenwiese
+  c.fillStyle = "rgba(255,255,255,.16)";
+  rrPath(c, g.TL + 30 * k, g.TT + 30 * k, g.TR - g.TL - 60 * k, g.TB - g.TT - 60 * k, 36 * k); c.fill();
+
+  // Blockierte Flächen für Bäume
+  const blocked = [];
+  const pw = 138 * k;
+  blocked.push({ x: g.TL - g.roadW / 2 - 18 * k - pw - 20 * k, y: g.post.y - 95 * k, w: pw + 60 * k, h: 230 * k });
+  houses.forEach(h => {
+    if(h.label === "right") blocked.push({ x: h.x - 14 * k, y: h.y - 40 * k, w: h.w + 150 * k, h: h.hh + 70 * k });
+    else blocked.push({ x: h.x - 14 * k, y: h.y - 40 * k, w: h.w + 50 * k, h: h.hh + 120 * k });
+  });
+  const cx = (g.TL + g.TR) / 2, cy = (g.TT + g.TB) / 2;
+  blocked.push({ x: cx - 190 * k, y: cy - 80 * k, w: 380 * k, h: 170 * k });
+  blocked.push({ x: g.gateAx - 110 * k, y: 0, w: 220 * k, h: g.TT });
+  blocked.push({ x: g.gateAx - 110 * k, y: g.TB, w: 220 * k, h: H - g.TB });
+  if(g.par) blocked.push({ x: g.TR - 140 * k, y: g.splitY - 30 * k, w: 130 * k, h: g.joinY - g.splitY + 60 * k });
+  const paths = [g.main, ...g.branches];
+  const inBlocked = (x, y) => blocked.some(b => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
+
+  // Bäume & Büsche
+  const trees = [], step = 64 * k;
+  for(let y = 24 * k; y < H + 10 * k; y += step){
+    for(let x = 20 * k; x < g.Wa - 10 * k; x += step){
+      if(rnd() > .5) continue;
+      const tx = x + (rnd() - .5) * 34 * k, ty = y + (rnd() - .5) * 34 * k;
+      if(inBlocked(tx, ty)) continue;
+      if(paths.some(P => nearest(P, { x: tx, y: ty }).d < g.roadW / 2 + 30 * k)) continue;
+      trees.push({ x: tx, y: ty, s: (.7 + rnd() * .5) * k, kind: rnd() < .72 ? "tree" : "bush", v: rnd() });
+    }
+  }
+  trees.sort((a, b) => a.y - b.y).forEach(t => t.kind === "tree" ? drawTree(c, t) : drawBush(c, t));
+
+  drawRoads(c);
+  if(g.par) drawNodes(c);
+  drawPost(c);
+  drawSign(c);
+}
+
+function drawTree(c, t){
+  const { x, y, s } = t;
+  ellipse(c, x + 5 * s, y + 15 * s, 19 * s, 6.5 * s, "rgba(40,70,30,.18)");
+  c.fillStyle = "#8a5a35"; rrPath(c, x - 3 * s, y - 2 * s, 6 * s, 17 * s, 2 * s); c.fill();
+  const pal = t.v < .5 ? ["#4c9442", "#62ad52", "#82c86c"] : ["#3f8a52", "#57a565", "#7cc488"];
+  circle(c, x - 10 * s, y - 4 * s, 12 * s, pal[0]);
+  circle(c, x + 10 * s, y - 4 * s, 12 * s, pal[0]);
+  circle(c, x, y - 14 * s, 16 * s, pal[1]);
+  circle(c, x - 5 * s, y - 19 * s, 7 * s, pal[2]);
+}
+function drawBush(c, t){
+  const { x, y, s } = t;
+  ellipse(c, x + 3 * s, y + 7 * s, 15 * s, 5 * s, "rgba(40,70,30,.15)");
+  circle(c, x - 7 * s, y, 8 * s, "#5aa34b"); circle(c, x + 7 * s, y, 8 * s, "#5aa34b"); circle(c, x, y - 4 * s, 9.5 * s, "#6fb95c");
+  if(t.v > .6){ circle(c, x - 4 * s, y - 6 * s, 2 * s, "#ff8fa3"); circle(c, x + 5 * s, y - 2 * s, 2 * s, "#fff2a8"); circle(c, x + 1 * s, y + 3 * s, 2 * s, "#ff8fa3"); }
+}
+
+function drawRoads(c){
+  const g = G, k = K;
+  const segs = [];
+  if(!g.par) segs.push({ pts: g.main.pts, closed: true });
+  else { segs.push({ pts: subPts(g.main, g.joinS, g.splitS), closed: false }); g.branches.forEach(b => segs.push({ pts: b.pts, closed: false })); }
+  const strokeAll = (lw, style, dash) => {
+    c.lineWidth = lw; c.strokeStyle = style; c.setLineDash(dash || []); c.lineCap = "round"; c.lineJoin = "round";
+    for(const s of segs){ c.beginPath(); c.moveTo(s.pts[0].x, s.pts[0].y); for(let i = 1; i < s.pts.length; i++) c.lineTo(s.pts[i].x, s.pts[i].y); if(s.closed) c.closePath(); c.stroke(); }
+  };
+  c.save(); c.shadowColor = "rgba(0,0,0,.2)"; c.shadowBlur = 10 * k; c.shadowOffsetY = 3 * k;
+  strokeAll(g.roadW + 9 * k, "#efe6cf"); c.restore();
+  strokeAll(g.roadW + 9 * k, "#efe6cf");
+  strokeAll(g.roadW, "#5b6371");
+  strokeAll(g.roadW - 7 * k, "#636c7b");
+  strokeAll(2.2 * k, "rgba(255,255,255,.8)", [14 * k, 12 * k]);
+  c.setLineDash([]);
+
+  // Fahrtrichtungspfeile
+  const chev = (p) => {
+    c.save(); c.translate(p.x, p.y); c.rotate(p.a);
+    c.strokeStyle = "rgba(255,255,255,.5)"; c.lineWidth = 2.6 * k; c.lineCap = "round"; c.lineJoin = "round";
+    c.beginPath(); c.moveTo(-4 * k, -7 * k); c.lineTo(4 * k, 0); c.lineTo(-4 * k, 7 * k); c.stroke();
+    c.restore();
+  };
+  const L = g.main.L, step = 150 * k;
+  for(let s = 40 * k; s < L; s += step){
+    if(g.par){ const rel = (s - g.splitS + L) % L, gap = (g.joinS - g.splitS + L) % L; if(rel < gap + 30 * k || rel > L - 30 * k) continue; }
+    chev(posAt(g.main, s));
+  }
+  g.branches.forEach(b => { chev(posAt(b, b.L * .22)); chev(posAt(b, b.L * .8)); });
+}
+
+function drawNodes(c){
+  const g = G, k = K;
+  for(const y of [g.splitY, g.joinY]){
+    circle(c, g.TR, y, 11 * k, INK);
+    circle(c, g.TR, y, 5.5 * k, "#f5a623");
+    pill(c, "Knoten", g.TR - 26 * k, y, { align: "right", fs: 12.5, fg: INK });
+  }
+}
+
+function drawPost(c){
+  const g = G, k = K;
+  const bw = 138 * k, bh = 100 * k;
+  const bx = g.TL - g.roadW / 2 - 18 * k - bw, by = g.post.y - bh / 2 - 8 * k;
+  g.postDoor = { x: bx + bw - 10 * k, y: by + bh - 22 * k };
+
+  ellipse(c, bx + bw / 2 + 6 * k, by + bh + 4 * k, bw * .58, 10 * k, "rgba(0,0,0,.16)");
+  // Laderampe zur Straße
+  c.fillStyle = "#c9ced6"; c.fillRect(bx + bw - 4 * k, by + bh - 34 * k, 24 * k, 26 * k);
+  c.fillStyle = "#aab1bc"; c.fillRect(bx + bw - 4 * k, by + bh - 12 * k, 24 * k, 4 * k);
+  // Gebäude
+  const gr = c.createLinearGradient(0, by, 0, by + bh);
+  gr.addColorStop(0, "#fff2c6"); gr.addColorStop(1, "#ffd772");
+  c.fillStyle = gr; rrPath(c, bx, by, bw, bh, 10 * k); c.fill();
+  c.strokeStyle = "#d8a53a"; c.lineWidth = 2 * k; c.stroke();
+  // Dachband mit Schild
+  c.save(); c.shadowColor = "rgba(0,0,0,.18)"; c.shadowBlur = 6 * k; c.shadowOffsetY = 2 * k;
+  c.fillStyle = "#f5a623"; rrPath(c, bx - 8 * k, by - 16 * k, bw + 16 * k, 26 * k, 9 * k); c.fill(); c.restore();
+  // Briefsymbol
+  const ex = bx + 14 * k, ey = by - 10 * k;
+  c.fillStyle = "#fff"; rrPath(c, ex, ey, 22 * k, 15 * k, 2.5 * k); c.fill();
+  c.strokeStyle = "#f5a623"; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(ex + 2 * k, ey + 2 * k); c.lineTo(ex + 11 * k, ey + 9 * k); c.lineTo(ex + 20 * k, ey + 2 * k); c.stroke();
+  c.fillStyle = "#fff"; c.font = `800 ${19 * k}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText("POST", bx + bw / 2 + 14 * k, by - 2.5 * k);
+  // Fenster
+  for(let i = 0; i < 3; i++){
+    const wx = bx + 14 * k + i * 40 * k, wy = by + 20 * k;
+    c.fillStyle = "#cfe8ff"; rrPath(c, wx, wy, 28 * k, 20 * k, 3 * k); c.fill();
+    c.strokeStyle = "#d8a53a"; c.lineWidth = 2 * k; c.stroke();
+    c.fillStyle = "rgba(255,255,255,.7)"; c.fillRect(wx + 4 * k, wy + 3 * k, 6 * k, 14 * k);
+  }
+  // Rolltor
+  const dx = bx + bw / 2 - 30 * k, dy = by + bh - 46 * k;
+  c.fillStyle = "#8f99aa"; rrPath(c, dx, dy, 60 * k, 46 * k, 3 * k); c.fill();
+  c.strokeStyle = "#a9b2c0"; c.lineWidth = 2 * k;
+  for(let i = 1; i < 7; i++){ c.beginPath(); c.moveTo(dx + 2 * k, dy + i * 6.5 * k); c.lineTo(dx + 58 * k, dy + i * 6.5 * k); c.stroke(); }
+  // Paketstapel
+  const pk = (x, y, s) => drawPkg(c, x, y, s);
+  pk(bx - 12 * k, by + bh - 16 * k, 16 * k); pk(bx + 6 * k, by + bh - 14 * k, 14 * k); pk(bx - 3 * k, by + bh - 31 * k, 14 * k);
+
+  pill(c, "Post  ≙  Quelle", bx + bw / 2, by + bh + 24 * k, { fs: 15, bg: INK, fg: "#fff" });
+  c.fillStyle = MUTED; c.font = `600 ${12 * k}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+  const amt = loadAmount();
+  c.fillText(amt === 1 ? "1 Paket für jedes Auto" : `${amt} Pakete für jedes Auto`, bx + bw / 2, by + bh + 50 * k);
+}
+
+function drawSign(c){
+  const g = G, k = K, cx = (g.TL + g.TR) / 2, cy = (g.TT + g.TB) / 2;
+  const w = Math.min(330 * k, g.TR - g.TL - 110 * k), h = 92 * k;
+  c.fillStyle = "#8a5a35";
+  c.fillRect(cx - w * .32, cy, 8 * k, h * .9); c.fillRect(cx + w * .32 - 8 * k, cy, 8 * k, h * .9);
+  ellipse(c, cx, cy + h * .9, w * .45, 7 * k, "rgba(0,0,0,.12)");
+  c.save(); c.shadowColor = "rgba(0,0,0,.2)"; c.shadowBlur = 10 * k; c.shadowOffsetY = 4 * k;
+  c.fillStyle = "#fffaf0"; rrPath(c, cx - w / 2, cy - h / 2, w, h, 16 * k); c.fill(); c.restore();
+  c.strokeStyle = g.par ? "#2f7fe0" : "#e0525c"; c.lineWidth = 3.5 * k; rrPath(c, cx - w / 2, cy - h / 2, w, h, 16 * k); c.stroke();
+  const title = g.par ? "Parallelschaltung" : "Reihenschaltung";
+  const sub = g.par ? (g.n === 1 ? "1 Haus im Stromkreis" : `${g.n} Häuser in eigenen Zweigen`)
+                    : (g.n === 1 ? "1 Haus im Stromkreis" : `${g.n} Häuser hintereinander`);
+  let fs = 27 * k; c.font = `800 ${fs}px ${FONT}`;
+  while(c.measureText(title).width > w - 30 * k && fs > 12){ fs -= 1; c.font = `800 ${fs}px ${FONT}`; }
+  c.fillStyle = g.par ? "#2f7fe0" : "#e0525c"; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText(title, cx, cy - 13 * k);
+  c.fillStyle = MUTED; c.font = `600 ${Math.min(15 * k, fs * .6)}px ${FONT}`;
+  c.fillText(sub, cx, cy + 20 * k);
+}
+
+function drawPkg(c, x, y, s){
+  c.fillStyle = "#c98a4b"; rrPath(c, x, y, s, s, s * .16); c.fill();
+  c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(x + s * .1, y + s * .1, s * .8, s * .22);
+  c.strokeStyle = "#f2d29b"; c.lineWidth = Math.max(1, s * .16);
+  c.beginPath(); c.moveTo(x + s / 2, y); c.lineTo(x + s / 2, y + s); c.moveTo(x, y + s / 2); c.lineTo(x + s, y + s / 2); c.stroke();
+}
+
+// ================= Dynamische Elemente =================
+function drawGate(s, label, count, below){
+  const g = G, k = K, p = posAt(g.main, s);
+  const nx = -Math.sin(p.a), ny = Math.cos(p.a), hw = g.roadW / 2 + 5 * k;
+  ctx.save();
+  ctx.lineCap = "butt"; ctx.lineWidth = 5 * k;
+  ctx.setLineDash([6 * k, 6 * k]); ctx.strokeStyle = "#e0525c";
+  ctx.beginPath(); ctx.moveTo(p.x - nx * hw, p.y - ny * hw); ctx.lineTo(p.x + nx * hw, p.y + ny * hw); ctx.stroke();
+  ctx.lineDashOffset = 6 * k; ctx.strokeStyle = "#fff"; ctx.stroke();
+  ctx.restore();
+  circle(ctx, p.x - nx * hw, p.y - ny * hw, 4.5 * k, INK); circle(ctx, p.x + nx * hw, p.y + ny * hw, 4.5 * k, INK);
+  const off = g.roadW / 2 + 24 * k;
+  pill(ctx, `Zählstelle ${label}: ${count}`, p.x, below ? p.y + off : p.y - off, { fs: 13 });
+}
+
+function meter(c, x, y, w, h, v, col){
+  c.fillStyle = "#ffffff"; rrPath(c, x, y, w, h, h / 2); c.fill();
+  c.strokeStyle = "rgba(31,45,61,.15)"; c.lineWidth = 1; c.stroke();
+  if(v > .003){ c.fillStyle = col; rrPath(c, x, y, Math.max(h, w * clamp(v, 0, 1)), h, h / 2); c.fill(); }
+}
+
+function drawHouse(h){
+  const c = ctx, k = K, { x, y, w, hh } = h;
+  const glow = clamp(Math.sqrt(Math.max(0, h.level)) + h.flash * .35, 0, 1);
+  if(glow > .02){
+    const cx = x + w / 2, cy = y + hh * .3, R = (78 + 26 * h.flash) * k;
+    const gr = c.createRadialGradient(cx, cy, 4 * k, cx, cy, R);
+    gr.addColorStop(0, `rgba(255,220,80,${.62 * glow})`); gr.addColorStop(1, "rgba(255,220,80,0)");
+    c.fillStyle = gr; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fill();
+  }
+  ellipse(c, x + w / 2 + 4 * k, y + hh + 3 * k, w * .62, 6 * k, "rgba(0,0,0,.16)");
+  c.fillStyle = h.pal.r; c.fillRect(x + w * .68, y - 21 * k, 8 * k, 17 * k);
+  c.fillStyle = h.pal.c; rrPath(c, x, y, w, hh, 4 * k); c.fill();
+  c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(x + 3 * k, y + 3 * k, w * .35, hh - 6 * k);
+  c.fillStyle = h.pal.r; c.beginPath(); c.moveTo(x - 7 * k, y + 4 * k); c.lineTo(x + w / 2, y - 23 * k); c.lineTo(x + w + 7 * k, y + 4 * k); c.closePath(); c.fill();
+  c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(x - 3 * k, y + 1 * k); c.lineTo(x + w / 2, y - 19 * k); c.stroke();
+  const wc = mix("#3e4b63", "#ffe680", glow), ws = 13 * k;
+  for(const wx of [x + 7 * k, x + w - 7 * k - ws]){
+    c.fillStyle = wc; rrPath(c, wx, y + 8 * k, ws, ws, 2 * k); c.fill();
+    c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 1.8 * k; c.stroke();
+    c.beginPath(); c.moveTo(wx + ws / 2, y + 8 * k); c.lineTo(wx + ws / 2, y + 8 * k + ws); c.moveTo(wx, y + 8 * k + ws / 2); c.lineTo(wx + ws, y + 8 * k + ws / 2); c.stroke();
+  }
+  c.fillStyle = "rgba(60,40,30,.55)"; rrPath(c, x + w / 2 - 6.5 * k, y + hh - 18 * k, 13 * k, 18 * k, 3 * k); c.fill();
+
+  const pct = h.lit ? Math.round(h.power * 100) : 0;
+  let lx, ly, txt, mw;
+  if(h.label === "right"){ lx = x + w + 16 * k; ly = y + 2 * k; txt = `Energie/s: ${pct} %`; mw = 80 * k; }
+  else { lx = x + 2 * k; ly = y + hh + 20 * k; txt = `${pct} % Energie/s`; mw = 72 * k; }
+  pill(c, h.pal.n, lx, ly, { align: "left", bg: h.pal.c, fg: "#fff", fs: 13 });
+  meter(c, lx, ly + 17 * k, mw, 10 * k, h.level, "#f5a623");
+  c.fillStyle = INK; c.font = `600 ${(h.label === "right" ? 12 : 11) * k}px ${FONT}`; c.textAlign = "left"; c.textBaseline = "middle";
+  c.fillText(txt, lx, ly + 37 * k);
+}
+
+function drawCar(c, hl){
+  const p = carPos(c), k = K, L = 62 * k, Wd = 30 * k;
+  if(hl){
+    const pulse = .5 + .5 * Math.sin(simT * 5);
+    ctx.save(); ctx.strokeStyle = `rgba(47,127,224,${.55 + .35 * pulse})`; ctx.lineWidth = 4 * k;
+    ctx.beginPath(); ctx.arc(p.x, p.y, (44 + 5 * pulse) * k, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "rgba(47,127,224,.12)"; ctx.fill(); ctx.restore();
+  }
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
+  ctx.fillStyle = "rgba(0,0,0,.2)"; rrPath(ctx, -L / 2 + 2 * k, -Wd / 2 + 4 * k, L, Wd, 8 * k); ctx.fill();
+  ctx.fillStyle = "#2b2f36";
+  for(const wx of [-L / 2 + 8 * k, L / 2 - 18 * k]){ rrPath(ctx, wx, -Wd / 2 - 3 * k, 11 * k, 5 * k, 2 * k); ctx.fill(); rrPath(ctx, wx, Wd / 2 - 2 * k, 11 * k, 5 * k, 2 * k); ctx.fill(); }
+  const gr = ctx.createLinearGradient(0, -Wd / 2, 0, Wd / 2);
+  gr.addColorStop(0, "#ffe07a"); gr.addColorStop(1, "#ffc21f");
+  ctx.fillStyle = gr; rrPath(ctx, -L / 2, -Wd / 2, L, Wd, 8 * k); ctx.fill();
+  ctx.strokeStyle = "#c98d00"; ctx.lineWidth = 1.6 * k; ctx.stroke();
+  ctx.fillStyle = "#ffae00"; rrPath(ctx, L / 2 - 18 * k, -Wd / 2 + 2 * k, 16.5 * k, Wd - 4 * k, 6 * k); ctx.fill();
+  ctx.fillStyle = "#bfe6ff"; rrPath(ctx, L / 2 - 14 * k, -Wd / 2 + 4.5 * k, 6 * k, Wd - 9 * k, 2 * k); ctx.fill();
+  ctx.fillStyle = "#fffbe6"; rrPath(ctx, L / 2 - 3 * k, -Wd / 2 + 3 * k, 2.5 * k, 5 * k, 1 * k); ctx.fill(); rrPath(ctx, L / 2 - 3 * k, Wd / 2 - 8 * k, 2.5 * k, 5 * k, 1 * k); ctx.fill();
+  // Ladefläche mit 3×2 Paketplätzen
+  const bx = -L / 2 + 3.5 * k, by = -Wd / 2 + 3.5 * k, bw = L - 25 * k, bh = Wd - 7 * k;
+  ctx.fillStyle = "#fff3cf"; rrPath(ctx, bx, by, bw, bh, 4 * k); ctx.fill();
+  const cols = MAXPKG, gp = 1.8 * k;
+  const sz = Math.min((bw - gp * (cols + 1)) / cols, bh - 2 * gp);
+  const ox = bx + (bw - (sz * cols + gp * (cols - 1))) / 2, oy = by + (bh - sz) / 2;
+  for(let i = 0; i < MAXPKG; i++){
+    const px = ox + i * (sz + gp), py = oy;
+    if(i < c.vis) drawPkg(ctx, px, py, sz);
+    else { ctx.strokeStyle = "rgba(201,138,75,.35)"; ctx.lineWidth = 1 * k; ctx.setLineDash([2 * k, 2 * k]); rrPath(ctx, px, py, sz, sz, 2 * k); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  ctx.restore();
+
+  // Zahl der Pakete (immer aufrecht)
+  const bxp = p.x + Math.cos(p.a) * (-L / 2) - Math.sin(p.a) * (-Wd / 2 - 4 * k);
+  const byp = p.y + Math.sin(p.a) * (-L / 2) + Math.cos(p.a) * (-Wd / 2 - 4 * k);
+  circle(ctx, bxp, byp, 10 * k, "#fff");
+  circle(ctx, bxp, byp, 8.3 * k, c.vis > 0 ? "#e0525c" : "#8d99a6");
+  ctx.fillStyle = "#fff"; ctx.font = `800 ${11 * k}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(c.vis, bxp, byp + .5);
+
+  if(hl){
+    const t = c.vis === 1 ? "1 Paket" : `${c.vis} Pakete`;
+    pill(ctx, `Dieses Auto: ${t}`, p.x, p.y - 60 * k, { bg: "#2f7fe0", fg: "#fff", fs: 13.5 });
+  }
+}
+
+function drawFx(){
+  const k = K;
+  for(const e of fx){
+    if(e.t < 0) continue;
+    const t = clamp(e.t / e.dur, 0, 1);
+    if(e.type === "load" || e.type === "del"){
+      const from = e.from;
+      const to = e.type === "load" ? carPos(e.car) : e.house.door;
+      const q = ease(t);
+      const x = from.x + (to.x - from.x) * q, y = from.y + (to.y - from.y) * q - Math.sin(Math.PI * t) * 34 * k;
+      const s = 12 * k * (e.type === "del" ? 1 - .35 * t : .8 + .2 * t);
+      ctx.save(); ctx.translate(x, y); ctx.rotate((t - .5) * .8);
+      drawPkg(ctx, -s / 2, -s / 2, s); ctx.restore();
+    } else if(e.type === "pop"){
+      const h = e.house, a = 1 - t;
+      ctx.save(); ctx.globalAlpha = clamp(a * 1.4, 0, 1);
+      pill(ctx, e.text === "+1" ? "+1 Paket" : `${e.text} Pakete`, h.x + h.w / 2, h.y - 34 * k - t * 26 * k, { bg: "#2fa36b", fg: "#fff", fs: 13 });
+      ctx.restore();
+    }
+  }
+}
+
+function draw(){
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(bg, 0, 0, W, H);
+  drawGate(G.gateA, "A", counters.A, false);
+  drawGate(G.gateB, "B", counters.B, true);
+  houses.forEach(drawHouse);
+  for(const c of cars) if(!(state.follow && c.id === 0)) drawCar(c, false);
+  if(state.follow && cars[0]) drawCar(cars[0], true);
+  drawFx();
+}
+
+// ================= Messwerte-Panel =================
+function updatePanel(){
+  const n = state.n, par = state.mode === "par";
+  const U0 = par ? 1 : n;
+  document.getElementById("mU0").textContent = U0;
+  document.getElementById("bU0").style.width = (U0 / 3 * 100) + "%";
+  document.getElementById("hU0").textContent = par ? "– bleibt gleich" : "– wächst mit der Zahl der Häuser";
+  const I = par ? n : 1;
+  document.getElementById("mI").textContent = I + " ×";
+  document.getElementById("bI").style.width = (I / 3 * 100) + "%";
+  document.getElementById("rowBranch").style.display = par && n > 1 ? "" : "none";
+  document.getElementById("mIb").textContent = "1 ×";
+  document.getElementById("mU").textContent = 1;
+  document.getElementById("mP").textContent = "1 ×";
+  document.getElementById("bP").style.width = "100%";
+  document.getElementById("mS").textContent = n + " ×";
+  document.getElementById("bS").style.width = (n / 3 * 100) + "%";
+  document.getElementById("countHint").textContent = par && n > 1
+    ? "An Knoten teilen sich die Autos auf und kommen wieder zusammen: A ≈ Zweig 1 + Zweig 2 …"
+    : "Kein Auto geht verloren: Was bei A vorbeifährt, kommt auch bei B an.";
+  lastCountKey = "";
+}
+let lastCountKey = "";
+function updateCounts(){
+  const par = state.mode === "par" && state.n > 1;
+  const key = [counters.A, counters.B, ...counters.br, par].join("|");
+  if(key === lastCountKey) return;
+  lastCountKey = key;
+  let html = `<div>Zählstelle A<b>${counters.A}</b></div><div>Zählstelle B<b>${counters.B}</b></div>`;
+  if(par){
+    html += `<div class="wide">Autos je Zweig: <b style="display:inline">${counters.br.slice(0, state.n).join("  |  ")}</b></div>`;
+  }
+  document.getElementById("counts").innerHTML = html;
+}
+
+// ================= Bedienung =================
+function setSeg(id, attr, val){
+  document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle("on", b.dataset[attr] === String(val)));
+}
+document.querySelectorAll("#segMode button").forEach(b => b.addEventListener("click", () => {
+  state.mode = b.dataset.mode; setSeg("segMode", "mode", state.mode); rebuild();
+}));
+document.querySelectorAll("#segN button").forEach(b => b.addEventListener("click", () => {
+  state.n = +b.dataset.n; setSeg("segN", "n", state.n); rebuild();
+}));
+const tempoEl = document.getElementById("tempo");
+tempoEl.addEventListener("input", () => {
+  state.tempo = +tempoEl.value;
+  document.getElementById("tempoVal").textContent = state.tempo.toFixed(1).replace(".", ",") + "×";
+});
+function togglePause(){
+  state.paused = !state.paused;
+  const b = document.getElementById("btnPause");
+  document.getElementById("txtPause").textContent = state.paused ? "Weiter" : "Pause";
+  document.getElementById("icoPause").innerHTML = state.paused
+    ? '<path d="M4 2.5v13l11-6.5z" fill="currentColor"/>'
+    : '<rect x="3" y="2" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="11" y="2" width="4" height="14" rx="1.2" fill="currentColor"/>';
+  b.style.background = state.paused ? "#2fa36b" : "";
+}
+document.getElementById("btnPause").addEventListener("click", togglePause);
+document.getElementById("btnFollow").addEventListener("click", e => {
+  state.follow = !state.follow; e.currentTarget.classList.toggle("on", state.follow);
+});
+document.getElementById("btnReset").addEventListener("click", () => rebuild());
+document.getElementById("btnPanel").addEventListener("click", e => {
+  state.panel = !state.panel; e.currentTarget.classList.toggle("on", state.panel);
+  panelEl.classList.toggle("hidden", !state.panel); rebuild();
+});
+window.addEventListener("keydown", e => {
+  if(e.code === "Space"){ e.preventDefault(); togglePause(); }
+});
+let rzT = null;
+window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(rebuild, 120); });
+
+// ================= Hauptschleife =================
+let last = 0;
+function frame(ts){
+  const dt = last ? Math.min((ts - last) / 1000, .05) : 0;
+  last = ts;
+  if(!state.paused) update(dt);
+  draw();
+  updateCounts();
+  requestAnimationFrame(frame);
+}
+
+if(window.innerWidth < 1000){ state.panel = false; panelEl.classList.add("hidden"); document.getElementById("btnPanel").classList.remove("on"); }
+rebuild();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
